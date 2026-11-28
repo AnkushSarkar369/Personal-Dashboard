@@ -102,9 +102,11 @@
       </article>
       <article class="panel settings-card">
         <h3>Scoring</h3>
-        <div class="setting-row"><label for="mvaRange">MVA multiplier</label><strong id="mvaValue">0.25×</strong></div>
-        <input type="range" id="mvaRange" min=".1" max=".5" step=".05" value=".25">
-        <div class="range-label"><span>0.10×</span><span>0.50×</span></div>
+        <div class="scoring-rule-list">
+          <div class="setting-row"><span>Completed</span><strong>+1.00×</strong></div>
+          <div class="setting-row"><span>MVA</span><strong>+0.25×</strong></div>
+          <div class="setting-row"><span>Missed</span><strong>−0.50×</strong></div>
+        </div>
         <div class="setting-row benchmark-row"><label for="defaultBenchmark">Default benchmark</label><input id="defaultBenchmark" type="number" min="1" step="100" value="1000"></div>
       </article>
       <article class="panel settings-card settings-card-data">
