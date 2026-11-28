@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-const DIMENSION_COLORS=["#4ade80","#60a5fa","#fbbf24","#fb923c","#f87171","#a3e635","#94a3b8"],SPECIAL_COLOR="#22d3ee",COLORS=DIMENSION_COLORS,OUTCOME_STATUSES=new Set(["completed","mva","missed"]);
+const DIMENSION_COLORS=["#4ade80","#60a5fa","#fbbf24","#fb923c","#f87171","#a3e635","#94a3b8"],SPECIAL_COLOR="#22d3ee",COLORS=DIMENSION_COLORS,MVA_MULTIPLIER=.25,MISSED_MULTIPLIER=-.5,OUTCOME_STATUSES=new Set(["completed","mva","missed"]);
 const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
 const uid=()=> "hr-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,8);
 const IST_DATE_PARTS_FORMATTER=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit",day:"2-digit"});
@@ -17,17 +17,17 @@ function validDateKey(value){
 }
 function shiftDateKey(date,days){const value=new Date(date+"T12:00:00Z");value.setUTCDate(value.getUTCDate()+days);return value.toISOString().slice(0,10)}
 function periodContains(period,date){return !!period&&validDateKey(period.from)&&period.from<=date&&(!period.through||period.through>=date)}
-function buildEligibilityBaseline(dimensions,habits,startDate,mva){
+function buildEligibilityBaseline(dimensions,habits,startDate){
  const dimensionHistory={},habitHistory={};
  dimensions.forEach(d=>{dimensionHistory[d.id]=d.active===false?[]:[{from:startDate,through:null}]});
  habits.forEach(h=>{
   const allocations=(h.points||[]).map(a=>({dimensionId:a.dimensionId,dimensionName:dimensions.find(d=>d.id===a.dimensionId)?.name||"Dimension",points:Number(a.points)||0}));
-  habitHistory[h.id]=h.active===false||!allocations.length?[]:[{from:startDate,through:null,name:h.name,allocations,mva:Number(mva)||.25}];
+  habitHistory[h.id]=h.active===false||!allocations.length?[]:[{from:startDate,through:null,name:h.name,allocations}];
  });
  return {dimensions:dimensionHistory,habits:habitHistory};
 }
-function normalizeEligibility(source,dimensions,habits,startDate,mva){
- const fallback=buildEligibilityBaseline(dimensions,habits,startDate,mva),input=isPlainObject(source)?source:{};
+function normalizeEligibility(source,dimensions,habits,startDate){
+ const fallback=buildEligibilityBaseline(dimensions,habits,startDate),input=isPlainObject(source)?source:{};
  const dimensionSource=isPlainObject(input.dimensions)?input.dimensions:{},habitSource=isPlainObject(input.habits)?input.habits:{};
  const dimensionsOut={},habitsOut={};
  Object.keys({...fallback.dimensions,...dimensionSource}).forEach(id=>{
@@ -39,7 +39,7 @@ function normalizeEligibility(source,dimensions,habits,startDate,mva){
   habitsOut[id]=list.filter(p=>isPlainObject(p)&&validDateKey(p.from)&&(!p.through||validDateKey(p.through))&&(!p.through||p.through>=p.from)&&Array.isArray(p.allocations)).map(p=>({
    from:p.from,through:p.through||null,name:String(p.name||"Habit"),
    allocations:p.allocations.filter(a=>isPlainObject(a)&&typeof a.dimensionId==="string"&&Number.isFinite(Number(a.points))&&Number(a.points)>0).map(a=>({dimensionId:a.dimensionId,dimensionName:String(a.dimensionName||"Dimension"),points:Number(a.points)})),
-   mva:Number.isFinite(Number(p.mva))?Math.min(.5,Math.max(.1,Number(p.mva))):Number(mva)||.25
+   
   }));
  });
  return {dimensions:dimensionsOut,habits:habitsOut};
@@ -51,7 +51,7 @@ function replaceEligibilityFrom(list,date,nextPeriod){
  return prior;
 }
 function makeHabitEligibilityPeriod(h,date){
- return {from:date,through:null,name:h.name,allocations:(h.points||[]).map(a=>({dimensionId:a.dimensionId,dimensionName:D(a.dimensionId)?.name||"Dimension",points:Number(a.points)||0})).filter(a=>a.points>0),mva:Number(data.settings.mva)||.25};
+ return {from:date,through:null,name:h.name,allocations:(h.points||[]).map(a=>({dimensionId:a.dimensionId,dimensionName:D(a.dimensionId)?.name||"Dimension",points:Number(a.points)||0})).filter(a=>a.points>0),};
 }
 function refreshHabitEligibility(h,date=today()){
  if(!data.eligibility)data.eligibility={dimensions:{},habits:{}};
@@ -77,7 +77,7 @@ function snapshotForHabitDate(h,date){
  const allocations=(p?.allocations||snapshot(h).points).filter(a=>eligibilityPeriodAt(data.eligibility?.dimensions?.[a.dimensionId],date));
  return {habitId:h?.id||"",name:p?.name||h?.name||"Habit",poolName:P(h?.poolId)?.name||"Habit Library",
   points:allocations.map(a=>({dimensionId:a.dimensionId,dimensionName:a.dimensionName||D(a.dimensionId)?.name||"Archived Dimension",points:Number(a.points)||0})),
-  mva:Number.isFinite(Number(p?.mva))?Number(p.mva):Number(data.settings.mva)||.25};
+  };
 }
 function ensureDateRecord(date){if(!data.records[date])data.records[date]={date,items:{}};if(!isPlainObject(data.records[date].items))data.records[date].items={};return data.records[date]}
 function cleanupDateRecord(date){
@@ -112,7 +112,7 @@ function sampleStructure(){
   ["h-connect","Meaningful conversation","p-social",15,"d-relationships"],["h-family","Time with family","p-social",10,"d-relationships"],
   ["h-groom","Grooming routine","p-presence",8,"d-looks"],["h-posture","Posture & mobility","p-presence",10,"d-looks"]
  ].map(([id,name,poolId,points,dimensionId])=>({id,name,poolId,points:[{dimensionId,points}],active:true,archived:false}));
- return {dims,pools,habits,settings:{mva:.25,defaultBenchmark:1000}};
+ return {dims,pools,habits,settings:{defaultBenchmark:1000}};
 }
 function sampleData(){
  const {dims,pools,habits,settings}=sampleStructure();
@@ -122,7 +122,7 @@ function sampleData(){
  if(Object.keys(items).length)records[date]={date,items};}
  const firstDate=Object.keys(records).sort()[0]||today();
  settings.trackingStartDate=firstDate;settings.lastReconciledThrough=shiftDateKey(today(),-1);settings.pendingReconciliation=[];
- return {version:3,visualVersion:2,settings,dimensions:dims,pools,habits,records,eligibility:buildEligibilityBaseline(dims,habits,firstDate,settings.mva)};
+ return {version:3,visualVersion:2,settings,dimensions:dims,pools,habits,records,eligibility:buildEligibilityBaseline(dims,habits,firstDate)};
 }
 function safeColor(value,fallback){
  const v=String(value||"").trim();
@@ -167,7 +167,7 @@ function normalize(x){
  const base=sampleStructure(),oldVisualVersion=Number(x.visualVersion)||0,incomingSettings=isPlainObject(x.settings)?x.settings:{};
  const requestedStart=validDateKey(incomingSettings.trackingStartDate)?incomingSettings.trackingStartDate:today();
  const trackingStartDate=requestedStart>today()?today():requestedStart;
- const mva=Number(incomingSettings.mva),benchmark=Number(incomingSettings.defaultBenchmark);
+ const benchmark=Number(incomingSettings.defaultBenchmark);
  const dimensions=(Array.isArray(x.dimensions)?x.dimensions:base.dims).map((d,i)=>({...d,
   color:oldVisualVersion>=2?safeColor(d.color,DIMENSION_COLORS[i%DIMENSION_COLORS.length]):DIMENSION_COLORS[i%DIMENSION_COLORS.length],
   active:d.active!==false&&!d.archived,archived:false
@@ -176,10 +176,9 @@ function normalize(x){
   points:Array.isArray(h.points)?h.points.filter(a=>a&&a.dimensionId).map(a=>({...a,points:Number(a.points)||0})):[],
   active:h.active!==false&&!h.archived,archived:false,poolId:h.poolId??null
  }));
- const defaultMva=Number.isFinite(mva)?Math.min(.5,Math.max(.1,mva)):base.settings.mva;
- const eligibility=normalizeEligibility(x.eligibility,dimensions,habits,trackingStartDate,defaultMva);
+ const eligibility=normalizeEligibility(x.eligibility,dimensions,habits,trackingStartDate);
  const pending=Array.isArray(incomingSettings.pendingReconciliation)?incomingSettings.pendingReconciliation.filter(row=>isPlainObject(row)&&validDateKey(row.date)&&Array.isArray(row.habitIds)).map(row=>({date:row.date,habitIds:Array.from(new Set(row.habitIds.filter(id=>typeof id==="string")))})).filter(row=>row.habitIds.length):[];
- return {version:3,visualVersion:2,settings:{mva:defaultMva,
+ return {version:3,visualVersion:2,settings:{
   defaultBenchmark:Number.isFinite(benchmark)?Math.max(1,benchmark):base.settings.defaultBenchmark,
   trackingStartDate,lastReconciledThrough:validDateKey(incomingSettings.lastReconciledThrough)?incomingSettings.lastReconciledThrough:shiftDateKey(today(),-1),
   pendingReconciliation:pending
@@ -225,8 +224,8 @@ function persist(renderAfter){try{localStorage.setItem("habit-radar-state",JSON.
 function save(){persist(true)}
 function habitAllocations(h){return (Array.isArray(h?.points)?h.points:[]).filter((x,i,a)=>D(x.dimensionId)&&a.findIndex(y=>y.dimensionId===x.dimensionId)===i)}
 function habitAccent(h){const a=habitAllocations(h);return a.length>1?SPECIAL_COLOR:D(a[0]?.dimensionId)?.color||"#aeb8c7"}
-function snapshot(h){const p=P(h.poolId);return {habitId:h.id,name:h.name,poolName:p?.name||"Habit Library",points:(h.points||[]).map(x=>({dimensionId:x.dimensionId,dimensionName:D(x.dimensionId)?.name||"Archived Dimension",points:Number(x.points)||0})),mva:Number(data.settings.mva)||.25}}
-function pointsFor(s,status){const m=status==="completed"?1:status==="mva"?s.mva:0;return s.points.reduce((a,x)=>a+x.points*m,0)}
+function snapshot(h){const p=P(h.poolId);return {habitId:h.id,name:h.name,poolName:p?.name||"Habit Library",points:(h.points||[]).map(x=>({dimensionId:x.dimensionId,dimensionName:D(x.dimensionId)?.name||"Archived Dimension",points:Number(x.points)||0}))}}
+function pointsFor(s,status){const multiplier=status==="completed"?1:status==="mva"?MVA_MULTIPLIER:status==="missed"?MISSED_MULTIPLIER:0;return s.points.reduce((a,x)=>a+x.points*multiplier,0)}
 function cycle(id,date,status){
  const h=H(id);if(!h||!OUTCOME_STATUSES.has(status))return;
  const rec=ensureDateRecord(date),previous=rec.items[id];
@@ -246,7 +245,7 @@ function dimensionNetBalance(dimId,range="all"){
   if(date<trackingStart||date>end||isSpecialDay(date))return;
   Object.values(rec.items||{}).forEach(it=>{
    const s=it.snapshot;if(!s||!Array.isArray(s.points)||!OUTCOME_STATUSES.has(it.status))return;
-   const multiplier=it.status==="completed"?1:it.status==="mva"?(Number(s.mva)||.25):it.status==="missed"?-1:0;
+   const multiplier=it.status==="completed"?1:it.status==="mva"?MVA_MULTIPLIER:it.status==="missed"?MISSED_MULTIPLIER:0;
    s.points.forEach(x=>{
     if(x.dimensionId!==dimId)return;
     const amount=Number(x.points||0)*multiplier;
@@ -817,8 +816,7 @@ function openDimensionInLibrary(id){
  if(card){card.classList.add("dimension-card-focus");card.scrollIntoView({behavior:"smooth",block:"center"});}
 }
 function renderSettings(){
- $("#mvaRange").value=data.settings.mva;$("#mvaValue").textContent=Number(data.settings.mva).toFixed(2)+"×";
- $("#defaultBenchmark").value=data.settings.defaultBenchmark;
+  $("#defaultBenchmark").value=data.settings.defaultBenchmark;
  $("#trackingStartDate").value=data.settings.trackingStartDate||today();$("#trackingStartDate").max=today();
  const pending=(data.settings.pendingReconciliation||[]).reduce((n,row)=>n+row.habitIds.length,0);
  $("#reviewPending").hidden=pending===0;$("#reviewPending").textContent="Review "+pending+" Unrecorded";$("#reviewPending").title="Open the list of historical habit entries that still need an outcome.";
@@ -836,7 +834,7 @@ function setTrackingStartDate(){
  if(next===data.settings.trackingStartDate)return;
  if(!confirm("Change the tracking boundary to "+next+"? Existing records will be preserved, but statistics before this date will be excluded. Current active habits and dimensions will be used as the eligibility baseline from this date onward. Outstanding reconciliation will be recalculated on the next application launch.")){renderSettings();return}
  data.settings.trackingStartDate=next;
- data.eligibility=buildEligibilityBaseline(data.dimensions,data.habits,next,data.settings.mva);
+ data.eligibility=buildEligibilityBaseline(data.dimensions,data.habits,next);
  data.settings.pendingReconciliation=[];data.settings.lastReconciledThrough=shiftDateKey(next,-1);
  save();toast("Tracking Start Date Updated.");
 }
@@ -901,7 +899,7 @@ async function saveFolder(){
 function restoreSample(){if(confirm("Replace The Current Workspace With The Original Sample Data? Export A Backup First If Needed.")){data=sampleData();save();toast("Sample Workspace Restored.")}}
 function resetAllData(){
  if(!confirm("Permanently erase all dimensions, habits, settings and historical records from this workspace? This cannot be undone. Export a backup first if needed."))return;
- const start=today();data={version:3,visualVersion:2,settings:{mva:.25,defaultBenchmark:1000,trackingStartDate:start,lastReconciledThrough:shiftDateKey(start,-1),pendingReconciliation:[]},dimensions:[],pools:[],habits:[],records:{},eligibility:{dimensions:{},habits:{}}};
+ const start=today();data={version:3,visualVersion:2,settings:{defaultBenchmark:1000,trackingStartDate:start,lastReconciledThrough:shiftDateKey(start,-1),pendingReconciliation:[]},dimensions:[],pools:[],habits:[],records:{},eligibility:{dimensions:{},habits:{}}};
  selectedDate=start;selectedStatsHabit=null;statsSpotlightHabit=null;save();toast("All Workspace Data Cleared.");
 }
 function archiveStarFromTarget(target){
@@ -959,19 +957,6 @@ $("#libraryModal").addEventListener("change",e=>{
  check.closest(".dimension-choice")?.classList.toggle("selected",check.checked);
 });
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#libraryModal").hidden)closeHabitModal()});
-$("#mvaRange").oninput=e=>{$("#mvaValue").textContent=Number(e.target.value).toFixed(2)+"×"};
-$("#mvaRange").onchange=e=>{
- const multiplier=Number(e.target.value);
- data.settings.mva=multiplier;
- // Treat the MVA multiplier as a global scoring rule: reprice every saved MVA snapshot and every eligibility period.
- Object.values(data.records||{}).forEach(record=>Object.values(record.items||{}).forEach(item=>{
-  if(item?.snapshot)item.snapshot.mva=multiplier;
- }));
- Object.values(data.eligibility?.habits||{}).forEach(history=>{
-  if(Array.isArray(history))history.forEach(period=>{period.mva=multiplier});
- });
- save();toast("MVA Multiplier Applied To All Records.");
-};
 $("#defaultBenchmark").onchange=e=>{data.settings.defaultBenchmark=Math.max(1,Number(e.target.value)||1000);save()};
 $("#exportData").onclick=exportData;
 $("#importData").onchange=e=>{if(e.target.files[0])importData(e.target.files[0]);e.target.value=""};
