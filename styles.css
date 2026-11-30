@@ -1476,3 +1476,31 @@ button:focus-visible,input:focus-visible,select:focus-visible,[tabindex="0"]:foc
 .dimension-debt-state{color:#7f8a9c;font-size:9px}
 @media(max-width:760px){.dimension-debt-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.dimension-debt-card{padding:13px}}
 @media(max-width:390px){.dimension-debt-grid{grid-template-columns:1fr}}
+
+
+/* Statistics: signed values use a shared zero baseline rather than overflowing the charts. */
+#weeklyChart .weekly-bar-track{position:relative;display:block;overflow:hidden}
+#weeklyChart .weekly-bar-track::after{content:"";position:absolute;z-index:1;left:0;right:0;top:50%;height:1px;background:rgba(180,190,207,.25)}
+#weeklyChart .weekly-bar-track i{position:absolute;left:0;right:0;width:100%;min-height:0;border-radius:3px;box-shadow:none}
+#weeklyChart .weekly-bar-track i.is-positive{background:linear-gradient(180deg,#c7b4ff,#7866a8)}
+#weeklyChart .weekly-bar-track i.is-negative{background:linear-gradient(180deg,#d88791,#8b4d5b)}
+#weeklyChart .weekly-bar-value.is-negative{color:#e69ca5}
+.spotlight-net.is-negative{color:#e69ca5!important}
+.spotlight-net.is-positive{color:#d7caff!important}
+.spotlight-point.is-negative{fill:#e69ca5}
+.spotlight-area{fill:rgba(180,154,255,.075)}
+.archive-points.is-negative{color:#e69ca5}
+.archive-row.is-today{background:linear-gradient(90deg,rgba(180,154,255,.075),transparent 76%)}
+.archive-row.is-today .archive-date{color:#e7e0fb;font-weight:650}
+.archive-live-pill{display:inline-block;margin-left:7px;padding:2px 5px;border:1px solid rgba(137,208,180,.22);border-radius:4px;background:rgba(80,170,132,.09);color:#91cdb3;font-size:7px;font-weight:700;letter-spacing:.1em;vertical-align:1px}
+.reconciliation-header>div{min-width:0;flex:1}
+.reconciliation-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:13px}
+.reconciliation-bulk-label{color:#8c98aa;font-size:9px}
+.reconciliation-bulk-actions{display:flex;flex-wrap:wrap;gap:5px}
+.reconciliation-bulk-actions button{min-height:27px;padding:5px 8px;border:1px solid rgba(120,135,159,.22);border-radius:6px;background:rgba(255,255,255,.035);color:#c5cedc;font-size:8px}
+.reconciliation-bulk-actions button:hover{border-color:rgba(180,154,255,.4);background:rgba(180,154,255,.09);color:#eee8ff}
+.reconciliation-bulk-actions .reconcile-unknown{color:#a0aabc}
+@media(max-width:700px){
+ .reconciliation-bulk{align-items:flex-start;flex-direction:column}
+ .reconciliation-bulk-actions{gap:6px}
+}
