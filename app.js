@@ -219,6 +219,7 @@ function formatIstTime(date){return IST_TIME_FORMATTER.format(date).replace(/\b(
 function clockMarkup(date){const time=formatIstTime(date).replace(/\sIST$/,"");return '<span class="clock-digits">'+esc(time)+'</span><span class="clock-zone">IST</span>'}
 function resolvedCount(record,habits){return habits.reduce((n,h)=>n+(OUTCOME_STATUSES.has(record?.items?.[h.id]?.status)?1:0),0)}
 function fmt(n){return (Math.round((Number(n)||0)*100)/100).toLocaleString(undefined,{maximumFractionDigits:2})}
+function fmtSigned(n){const value=Number(n)||0;return (value>0?"+":value<0?"−":"")+fmt(Math.abs(value))}
 function toast(s){const e=$("#toast");e.textContent=titleCase(s);e.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>e.classList.remove("show"),2300)}
 function persist(renderAfter){try{localStorage.setItem("habit-radar-state",JSON.stringify(data));$("#storageDot").classList.add("saved");$("#storageText").textContent="Saved In This Browser"}catch(e){$("#storageText").textContent="Export Backup To Save";console.warn(e)}clearTimeout(saveTimer);saveTimer=setTimeout(saveFolder,250);if(renderAfter)render()}
 function save(){persist(true)}
@@ -696,8 +697,11 @@ function renderWeeklyDistribution(){
   const day=(new Date(date+"T12:00:00").getDay()+6)%7;
   counts[day]++;totals[day]+=dailyRecordPoints(record);
  }
- const values=totals.map((v,i)=>counts[i]?v/counts[i]:0),max=Math.max(1,...values);
- $("#weeklyChart").innerHTML='<div class="weekly-bars">'+values.map((v,i)=>'<div class="weekly-bar-column"><div class="weekly-bar-value">'+(v?fmt(v):"—")+'</div><div class="weekly-bar-track"><i style="height:'+Math.max(v?3:0,v/max*100)+'%"></i></div><span>'+labels[i]+'</span></div>').join("")+'</div><div class="chart-footnote">Average points per recorded weekday · '+(period==="1m"?"30 days":period==="3m"?"90 days":"all time")+'</div>';
+ const values=totals.map((v,i)=>counts[i]?v/counts[i]:0),maxMagnitude=Math.max(1,...values.map(v=>Math.abs(v)));
+ $("#weeklyChart").innerHTML='<div class="weekly-bars">'+values.map((v,i)=>{
+  const height=v===0?0:Math.max(2,Math.abs(v)/maxMagnitude*48),top=v>=0?50-height:50,kind=v<0?"is-negative":"is-positive";
+  return '<div class="weekly-bar-column"><div class="weekly-bar-value '+(v<0?"is-negative":"")+'">'+(v?fmtSigned(v):"—")+'</div><div class="weekly-bar-track"><i class="'+kind+'" style="top:'+top.toFixed(2)+'%;height:'+height.toFixed(2)+'%"></i></div><span>'+labels[i]+'</span></div>';
+ }).join("")+'</div><div class="chart-footnote">Average net points per recorded weekday · '+(period==="1m"?"30 days":period==="3m"?"90 days":"all time")+'</div>';
 }
 function renderHabitSpotlight(records=statsRecords()){
  const host=$("#spotlightChart"),entriesByHabit=new Map();
@@ -714,12 +718,15 @@ function renderHabitSpotlight(records=statsRecords()){
  const h=choice.habit;
  $("#spotlightName").textContent=h.name;$("#spotlightName").dataset.preserveCase="";
  const daily=choice.entries.map(x=>({date:x.date,value:pointsFor(x.item.snapshot,x.item.status),status:x.item.status}));
- const w=600,ht=260,p={l:28,r:16,t:18,b:34},max=Math.max(1,...daily.map(x=>x.value)),x=i=>p.l+(daily.length===1?(w-p.l-p.r)/2:i/(daily.length-1)*(w-p.l-p.r)),y=v=>ht-p.b-v/max*(ht-p.t-p.b),pts=daily.map((d,i)=>x(i)+","+y(d.value)).join(" "),area=p.l+","+y(0)+" "+pts+" "+x(daily.length-1)+","+y(0);
- const circles=daily.map((d,i)=>'<circle cx="'+x(i).toFixed(1)+'" cy="'+y(d.value).toFixed(1)+'" r="3.5" class="spotlight-point"><title>'+esc(d.date)+': '+fmt(d.value)+' points · '+esc(d.status)+'</title></circle>').join("");
- host.innerHTML='<svg class="spotlight-svg" data-preserve-case viewBox="0 0 '+w+' '+ht+'" role="img" aria-label="Daily points for '+esc(h.name)+'"><line x1="'+p.l+'" y1="'+y(0)+'" x2="'+(w-p.r)+'" y2="'+y(0)+'" class="chart-axis"/><line x1="'+p.l+'" y1="'+y(max/2)+'" x2="'+(w-p.r)+'" y2="'+y(max/2)+'" class="chart-gridline"/><polygon points="'+area+'" class="spotlight-area"/><polyline points="'+pts+'" class="spotlight-line"/>'+circles+'<text x="'+p.l+'" y="'+(ht-8)+'" class="chart-date-label">'+esc(daily[0].date.slice(5))+'</text><text x="'+(w-p.r)+'" y="'+(ht-8)+'" text-anchor="end" class="chart-date-label">'+esc(daily[daily.length-1].date.slice(5))+'</text></svg><div class="spotlight-summary"><strong>'+fmt(daily.reduce((n,v)=>n+v.value,0))+'</strong><span>points in selected period</span><span class="spotlight-record-count">'+daily.length+' recorded '+(daily.length===1?"day":"days")+'</span></div>';
+ const w=600,ht=260,p={l:28,r:16,t:18,b:34},maxMagnitude=Math.max(1,...daily.map(x=>Math.abs(x.value))),plotHeight=ht-p.t-p.b,x=i=>p.l+(daily.length===1?(w-p.l-p.r)/2:i/(daily.length-1)*(w-p.l-p.r)),y=v=>p.t+(maxMagnitude-v)/(2*maxMagnitude)*plotHeight,zeroY=y(0),pts=daily.map((d,i)=>x(i)+","+y(d.value)).join(" "),area=p.l+","+zeroY+" "+pts+" "+x(daily.length-1)+","+zeroY;
+ const circles=daily.map((d,i)=>'<circle cx="'+x(i).toFixed(1)+'" cy="'+y(d.value).toFixed(1)+'" r="3.5" class="spotlight-point '+(d.value<0?"is-negative":"")+'"><title>'+esc(d.date)+': '+fmtSigned(d.value)+' points · '+esc(d.status)+'</title></circle>').join("");
+ const net=daily.reduce((n,v)=>n+v.value,0);
+ host.innerHTML='<svg class="spotlight-svg" data-preserve-case viewBox="0 0 '+w+' '+ht+'" role="img" aria-label="Daily net points for '+esc(h.name)+'"><line x1="'+p.l+'" y1="'+y(maxMagnitude/2)+'" x2="'+(w-p.r)+'" y2="'+y(maxMagnitude/2)+'" class="chart-gridline"/><line x1="'+p.l+'" y1="'+zeroY+'" x2="'+(w-p.r)+'" y2="'+zeroY+'" class="chart-axis"/><line x1="'+p.l+'" y1="'+y(-maxMagnitude/2)+'" x2="'+(w-p.r)+'" y2="'+y(-maxMagnitude/2)+'" class="chart-gridline"/><polygon points="'+area+'" class="spotlight-area"/><polyline points="'+pts+'" class="spotlight-line"/>'+circles+'<text x="'+p.l+'" y="'+(ht-8)+'" class="chart-date-label">'+esc(daily[0].date.slice(5))+'</text><text x="'+(w-p.r)+'" y="'+(ht-8)+'" text-anchor="end" class="chart-date-label">'+esc(daily[daily.length-1].date.slice(5))+'</text></svg><div class="spotlight-summary"><strong class="spotlight-net '+(net<0?"is-negative":net>0?"is-positive":"")+'">'+fmtSigned(net)+'</strong><span>net points in selected period</span><span class="spotlight-record-count">'+daily.length+' recorded '+(daily.length===1?"day":"days")+'</span></div>';
 }
 function renderDailyArchive(){
- const rows=archiveRecords().slice().reverse();
+ const rows=archiveRecords(),{start,end}=statsDateRange(),current=today();
+ if(current>=start&&current<=end&&!rows.some(([date])=>date===current))rows.push([current,{date:current,items:{}}]);
+ rows.sort((a,b)=>b[0].localeCompare(a[0]));
  let recorded=0,fully=0,special=0,unrecorded=0;
  rows.forEach(([date,record])=>{
   if(record.specialDay)special++;
@@ -730,12 +737,12 @@ function renderDailyArchive(){
  });
  $("#archiveSummary").textContent=recorded+" recorded · "+fully+" fully logged · "+unrecorded+" with unrecorded entries · "+special+" special";
  $("#dailyArchive").innerHTML=rows.length?rows.map(([date,record])=>{
-  const count=knownOutcomeCount(record),unknown=unrecordedOutcomeCount(record),points=dailyRecordPoints(record),label=ARCHIVE_DATE_FORMATTER.format(new Date(date+"T12:00:00"));
+  const isToday=date===current,count=knownOutcomeCount(record),unknown=unrecordedOutcomeCount(record),points=dailyRecordPoints(record),label=ARCHIVE_DATE_FORMATTER.format(new Date(date+"T12:00:00"));
   const special=!!record.specialDay;
-  const status=special?"Excluded":count?count+" logged"+(unknown?" · "+unknown+" unknown":""):unknown?unknown+" unrecorded":"No activity";
+  const status=special?"Excluded":isToday?(count?count+" logged · in progress":unknown?unknown+" unrecorded · in progress":"In progress"):count?count+" logged"+(unknown?" · "+unknown+" unknown":""):unknown?unknown+" unrecorded":"No activity";
   const note=String(record.specialNote||"").trim();
   const noteEditor=special&&editingSpecialDate===date?'<div class="archive-note-compact"><textarea rows="2" maxlength="500" data-special-note="'+esc(date)+'" aria-label="Reason for special day" placeholder="Why was this day special?">'+esc(record.specialNote||"")+'</textarea><button type="button" class="archive-note-save" data-save-special-note="'+esc(date)+'">Save</button></div>':"";
-  return '<div class="archive-entry"><div class="archive-entry-main"><button type="button" class="archive-row '+(special?'is-special':'')+'" data-open-day="'+esc(date)+'" aria-label="Open '+esc(label)+' record"><span class="archive-date">'+esc(label)+'</span><span class="archive-count">'+status+'</span><strong class="archive-points">'+(special||count===0?"—":fmt(points)+' <small>pts</small>')+'</strong><span class="archive-open" aria-hidden="true">↗</span></button><button type="button" class="archive-row-star '+(special?'is-special':'')+'" data-toggle-special="'+esc(date)+'" aria-label="'+(special?"Remove Special Day":"Mark Special Day")+'" aria-pressed="'+special+'" '+(special&&note?'aria-describedby="archiveNoteTooltip"':"")+'>'+(special?"★":"☆")+'</button></div>'+noteEditor+'</div>';
+  return '<div class="archive-entry"><div class="archive-entry-main"><button type="button" class="archive-row '+(special?'is-special ':'')+(isToday?'is-today':'')+'" data-open-day="'+esc(date)+'" aria-label="Open '+esc(isToday?"Today":label)+' record"><span class="archive-date">'+(isToday?'Today <small class="archive-live-pill">LIVE</small>':esc(label))+'</span><span class="archive-count">'+status+'</span><strong class="archive-points '+(points<0?"is-negative":"")+'">'+(special||count===0?"—":fmtSigned(points)+' <small>pts</small>')+'</strong><span class="archive-open" aria-hidden="true">↗</span></button><button type="button" class="archive-row-star '+(special?'is-special':'')+'" data-toggle-special="'+esc(date)+'" aria-label="'+(special?"Remove Special Day":(isToday?"Mark Today As Special Day":"Mark Special Day"))+'" aria-pressed="'+special+'" '+(special&&note?'aria-describedby="archiveNoteTooltip"':"")+'>'+(special?"★":"☆")+'</button></div>'+noteEditor+'</div>';
  }).join(""):'<div class="stats-empty">No recorded days in this period.</div>';
 }
 function saveSpecialDayNote(date){
@@ -865,7 +872,7 @@ function renderReconciliationModal(){
  if(!pending.length){host.hidden=true;host.innerHTML="";return}
  const count=pending.reduce((n,row)=>n+row.habitIds.length,0);host.hidden=false;
  host.innerHTML='<div class="reconciliation-backdrop" data-dismiss-reconciliation></div><section class="reconciliation-dialog" role="dialog" aria-modal="true" aria-labelledby="reconciliationTitle">'+
-  '<header class="reconciliation-header"><div><div class="eyebrow">HISTORICAL CHECK-IN</div><h2 id="reconciliationTitle">A Few Entries Were Left Open</h2><p>'+count+' unrecorded habit'+(count===1?'':'s')+' across '+pending.length+' day'+(pending.length===1?'':'s')+'. Enter what you remember; unknown is allowed.</p></div><button type="button" class="reconciliation-close" data-dismiss-reconciliation aria-label="Review later">×</button></header>'+
+  '<header class="reconciliation-header"><div><div class="eyebrow">HISTORICAL CHECK-IN</div><h2 id="reconciliationTitle">A Few Entries Were Left Open</h2><p>'+count+' unrecorded habit'+(count===1?'':'s')+' across '+pending.length+' day'+(pending.length===1?'':'s')+'. Enter what you remember; unknown is allowed.</p><div class="reconciliation-bulk"><span class="reconciliation-bulk-label">Apply to all open entries</span><div class="reconciliation-bulk-actions"><button type="button" data-reconcile-all="completed">All Completed</button><button type="button" data-reconcile-all="mva">All MVA</button><button type="button" data-reconcile-all="missed">All Missed</button><button type="button" class="reconcile-unknown" data-reconcile-all="unknown">All Unknown</button></div></div></div><button type="button" class="reconciliation-close" data-dismiss-reconciliation aria-label="Review later">×</button></header>'+
   '<div class="reconciliation-days">'+pending.map(row=>{
    const label=ORDINAL_DATE_FORMATTER.format(new Date(row.date+"T12:00:00"));
    return '<section class="reconciliation-day"><h3>'+esc(label)+'</h3>'+row.habitIds.map(id=>{
@@ -882,6 +889,27 @@ function reconcileEntry(date,id,status){
   record.acknowledgedUnrecordedIds=(record.acknowledgedUnrecordedIds||[]).filter(x=>x!==id);
  }
  removePendingReconciliation(date,id);cleanupDateRecord(date);save();renderReconciliationModal();
+}
+function reconcileAllPending(status){
+ if(!OUTCOME_STATUSES.has(status)&&status!=="unknown")return;
+ const pending=(data.settings.pendingReconciliation||[]).map(row=>({date:row.date,habitIds:[...row.habitIds]})),count=pending.reduce((n,row)=>n+row.habitIds.length,0);
+ if(!count)return;
+ const label=status==="unknown"?"Leave Unknown":status==="mva"?"MVA":status==="missed"?"Missed":"Completed";
+ if(!confirm("Apply "+label+" to all "+count+" unrecorded entries across "+pending.length+" days?"))return;
+ const updatedAt=new Date().toISOString();
+ pending.forEach(row=>{
+  const record=ensureDateRecord(row.date);
+  row.habitIds.forEach(id=>{
+   const habit=H(id);if(!habit)return;
+   if(status==="unknown")record.acknowledgedUnrecordedIds=Array.from(new Set([...(record.acknowledgedUnrecordedIds||[]),id]));
+   else{
+    record.items[id]={status,snapshot:snapshotForHabitDate(habit,row.date),updatedAt};
+    record.acknowledgedUnrecordedIds=(record.acknowledgedUnrecordedIds||[]).filter(x=>x!==id);
+   }
+  });
+ });
+ data.settings.pendingReconciliation=[];
+ save();renderReconciliationModal();toast(label+" Applied To All "+count+" Entries.");
 }
 function download(name,text){const url=URL.createObjectURL(new Blob([text],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function exportData(){download("habit-radar-backup-"+today()+".json",JSON.stringify(data,null,2));toast("Backup Exported.")}
@@ -927,6 +955,7 @@ document.addEventListener("click",e=>{
  const backStats=e.target.closest("[data-back-stats]");if(backStats){switchView("stats");return}
  const archiveDay=e.target.closest("[data-open-day]");if(archiveDay){openArchiveDay(archiveDay.dataset.openDay);return}
  const dismissReconcile=e.target.closest("[data-dismiss-reconciliation]");if(dismissReconcile){$("#reconciliationModal").hidden=true;return}
+ const reconcileAll=e.target.closest("[data-reconcile-all]");if(reconcileAll){reconcileAllPending(reconcileAll.dataset.reconcileAll);return}
  const reconcileButton=e.target.closest("[data-reconcile-status]");if(reconcileButton){reconcileEntry(reconcileButton.dataset.reconcileDate,reconcileButton.dataset.reconcileHabit,reconcileButton.dataset.reconcileStatus);return}
  const stateBtn=e.target.closest("[data-set-status]");if(stateBtn){cycle(stateBtn.dataset.habit,selectedDate||today(),stateBtn.dataset.setStatus);return}
  const habitRow=e.target.closest("[data-open-habit]");if(habitRow&&!e.target.closest("button,.status-dots")){openHabitStats(habitRow.dataset.openHabit);return}
